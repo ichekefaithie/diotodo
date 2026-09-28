@@ -180,4 +180,30 @@ describe('Dio daily flow', () => {
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete note' }))
     expect(JSON.parse(localStorage.getItem('dio.app.v1')!).notes).toHaveLength(0)
   })
+
+  it('keeps a single task tap passive, opens editing on double tap, and celebrates clearing today', async () => {
+    const user = userEvent.setup()
+    const now = new Date().toISOString()
+    localStorage.setItem('dio.app.v1', JSON.stringify({ theme: 'dark', weekStartsOn: 1, tasks: [{ id: 'task-1', title: 'Final task', dueDate: dateKey(new Date()), period: 'morning', done: false, completedAt: null, createdAt: now }], notes: [] }))
+    const { container } = render(<App />)
+    await user.click(screen.getByText('Final task'))
+    expect(container.querySelector('.detail-page')).toBeNull()
+    await user.click(screen.getByRole('checkbox', { name: 'Complete: Final task' }))
+    expect(container.querySelector('.completion-celebration i')).toBeTruthy()
+    await user.dblClick(screen.getByText('Final task'))
+    expect(screen.getByRole('heading', { name: 'Edit task' })).toBeTruthy()
+  })
+
+  it('dismisses the mobile task sheet when pulled down from its handle', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    await user.click(container.querySelector('.fab') as HTMLElement)
+    const handle = container.querySelector('.sheet-grab-area') as HTMLElement
+    fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', clientY: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 230 })
+    fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch', clientY: 230 })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 240)) })
+    expect(screen.queryByRole('dialog', { name: 'New task' })).toBeNull()
+  })
+
 })

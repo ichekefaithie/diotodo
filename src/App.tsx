@@ -32,6 +32,11 @@ function App() {
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [addingTask, setAddingTask] = useState(false)
+  const [sheetOffset, setSheetOffset] = useState(0)
+  const [sheetClosing, setSheetClosing] = useState(false)
+  const sheetDrag = useRef<{ y: number; time: number } | null>(null)
+  const [celebration, setCelebration] = useState(0)
+  const [animatingTaskId, setAnimatingTaskId] = useState<string | null>(null)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [noteEditor, setNoteEditor] = useState<{ id: string } | null>(null)
   const [search, setSearch] = useState('')
@@ -120,6 +125,13 @@ function App() {
   }
 
   function toggleTask(task: Task) {
+    if (!task.done) {
+      setAnimatingTaskId(task.id)
+      window.setTimeout(() => setAnimatingTaskId((id) => id === task.id ? null : id), 300)
+    }
+    if (!task.done && task.dueDate === today && data.tasks.filter((item) => item.dueDate === today).every((item) => item.done || item.id === task.id)) {
+      setCelebration((current) => current + 1)
+    }
     setData((current) => ({
       ...current,
       tasks: current.tasks.map((item) => item.id === task.id
@@ -197,6 +209,7 @@ function App() {
             theme={data.theme}
             setTheme={setTheme}
             toggleTask={toggleTask}
+            animatingTaskId={animatingTaskId}
             editTask={setEditingTaskId}
             deleteTask={(id) => { const task = data.tasks.find((item) => item.id === id); if (task) setDeleteRequest({ kind: 'task', id, title: task.title }) }}
             addTask={() => setAddingTask(true)}
@@ -219,10 +232,29 @@ function App() {
         </>
       )}
 
+      {celebration > 0 && <div key={celebration} className="completion-celebration" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--piece': index, '--angle': `${index * 137.5}deg`, '--distance': `${85 + (index % 5) * 24}px` } as React.CSSProperties} />)}</div>}
       {addingTask && (
         <div className="modal-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddingTask(false) }}>
-          <section className="task-dialog" role="dialog" aria-modal="true" aria-labelledby="new-task-title">
-            <div className="sheet-handle" aria-hidden="true" />
+          <section className={`task-dialog${sheetClosing ? ' sheet-closing' : ''}`} style={{ '--sheet-offset': `${sheetOffset}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-labelledby="new-task-title">
+            <div className="sheet-grab-area" aria-label="Drag down to close" onPointerDown={(event) => {
+              if (event.pointerType === 'mouse') return
+              sheetDrag.current = { y: event.clientY, time: performance.now() }
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+            }} onPointerMove={(event) => {
+              if (!sheetDrag.current) return
+              setSheetOffset(Math.max(0, event.clientY - sheetDrag.current.y))
+            }} onPointerUp={(event) => {
+              if (!sheetDrag.current) return
+              const delta = Math.max(0, event.clientY - sheetDrag.current.y)
+              const velocity = delta / Math.max(1, performance.now() - sheetDrag.current.time)
+              sheetDrag.current = null
+              if (delta > 90 || (delta > 35 && velocity > .55)) {
+                setSheetClosing(true)
+                window.setTimeout(() => { setAddingTask(false); setSheetClosing(false); setSheetOffset(0) }, 220)
+              } else setSheetOffset(0)
+            }} onPointerCancel={() => { sheetDrag.current = null; setSheetOffset(0) }}>
+              <div className="sheet-handle" aria-hidden="true" />
+            </div>
             <div className="dialog-heading">
               <h2 id="new-task-title">New task</h2>
               <button className="icon-button" type="button" aria-label="Close" onClick={() => setAddingTask(false)}><Icon name="close" size={22} /></button>
@@ -289,7 +321,7 @@ function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
   )
 }
 
-function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, deleteTask, addTask }: {
+function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, animatingTaskId, editTask, deleteTask, addTask }: {
   tasks: Task[]
   visitedDays: Set<string>
   selectedDate: string
@@ -304,6 +336,7 @@ function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, fi
   theme: Theme
   setTheme: (theme: Theme) => void
   toggleTask: (task: Task) => void
+  animatingTaskId: string | null
   editTask: (id: string) => void
   deleteTask: (id: string) => void
   addTask: () => void
@@ -367,7 +400,7 @@ function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, fi
             return (
               <section className="task-group" key={period} aria-label={period}>
                 <h2 className="section-label">{period}</h2>
-                <div className="task-list">{items.map((task) => <TaskCard key={task.id} task={task} today={today} toggleTask={() => toggleTask(task)} editTask={() => editTask(task.id)} deleteTask={() => deleteTask(task.id)} />)}</div>
+                <div className="task-list">{items.map((task) => <TaskCard key={task.id} task={task} today={today} justCompleted={animatingTaskId === task.id} toggleTask={() => toggleTask(task)} editTask={() => editTask(task.id)} deleteTask={() => deleteTask(task.id)} />)}</div>
               </section>
             )
           })}
@@ -384,9 +417,10 @@ function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, fi
   )
 }
 
-function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Task; today: string; toggleTask: () => void; editTask: () => void; deleteTask: () => void }) {
+function TaskCard({ task, today, justCompleted, toggleTask, editTask, deleteTask }: { task: Task; today: string; justCompleted: boolean; toggleTask: () => void; editTask: () => void; deleteTask: () => void }) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const pointer = useRef<{ x: number; y: number; timer: number | null } | null>(null)
+  const lastTap = useRef<{ time: number; x: number; y: number } | null>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   useDismissableMenu(actionsOpen, () => setActionsOpen(false), cardRef)
 
@@ -395,7 +429,7 @@ function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Tas
   }
 
   return (
-    <div ref={cardRef} className={`task-card ${task.done ? 'completed' : ''} ${actionsOpen ? 'actions-open' : ''}`}
+    <div ref={cardRef} className={`task-card ${task.done ? 'completed' : ''} ${justCompleted ? 'just-completed' : ''} ${actionsOpen ? 'actions-open' : ''}`}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest('button')) return
         clearPress()
@@ -408,11 +442,20 @@ function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Tas
         if (!pointer.current) return
         clearPress()
         const dx = event.clientX - pointer.current.x
+        const dy = event.clientY - pointer.current.y
         if (dx < -45) setActionsOpen(true)
         if (dx > 45) setActionsOpen(false)
+        if (event.pointerType === 'touch' && Math.abs(dx) < 10 && Math.abs(dy) < 10 && !actionsOpen) {
+          const now = performance.now()
+          if (lastTap.current && now - lastTap.current.time < 360 && Math.hypot(event.clientX - lastTap.current.x, event.clientY - lastTap.current.y) < 28) {
+            lastTap.current = null
+            editTask()
+          } else lastTap.current = { time: now, x: event.clientX, y: event.clientY }
+        } else lastTap.current = null
         pointer.current = null
       }}
       onPointerCancel={() => { clearPress(); pointer.current = null }}
+      onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('button')) editTask() }}
       onKeyDown={(event) => { if (event.key === 'Escape') setActionsOpen(false) }}>
       <button type="button" className="task-check" role="checkbox" aria-checked={task.done} aria-label={`${task.done ? 'Mark incomplete' : 'Complete'}: ${task.title}`} onClick={toggleTask}>
         {task.done && <Icon name="check" size={18} />}

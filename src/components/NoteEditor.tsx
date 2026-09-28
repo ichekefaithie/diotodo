@@ -34,6 +34,7 @@ export function NoteEditor({ note, onBack, onAutoSave, onSave, onDelete }: NoteE
       },
     },
     onSelectionUpdate: () => forceUpdate((value) => value + 1),
+    onTransaction: () => forceUpdate((value) => value + 1),
     onUpdate: ({ editor }) => onAutoSave(titleRef.current, editor.getHTML()),
   })
 
@@ -83,15 +84,23 @@ export function NoteEditor({ note, onBack, onAutoSave, onSave, onDelete }: NoteE
       <div className="formatting-dock">
         <div className="formatting-toolbar" role="toolbar" aria-label="Text formatting">
           <FormatButton label="Heading 1" active={editor?.isActive('heading', { level: 1 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}>H1</FormatButton>
+          <FormatButton label="Heading 2" active={editor?.isActive('heading', { level: 2 })} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</FormatButton>
           <FormatButton label="Bold" active={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}><strong>B</strong></FormatButton>
           <FormatButton label="Italic" active={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}><em>I</em></FormatButton>
           <FormatButton label="Underline" active={editor?.isActive('underline')} onClick={() => editor?.chain().focus().toggleUnderline().run()}><u>U</u></FormatButton>
+          <FormatButton label="Strikethrough" active={editor?.isActive('strike')} onClick={() => editor?.chain().focus().toggleStrike().run()}><s>S</s></FormatButton>
           <FormatButton label="Bulleted list" active={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}><Icon name="list" size={21} /></FormatButton>
+          <FormatButton label="Numbered list" active={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1.</FormatButton>
           <FormatButton label="Checklist" active={editor?.isActive('taskList')} onClick={() => editor?.chain().focus().toggleTaskList().run()}><Icon name="checklist" size={21} /></FormatButton>
+          <FormatButton label="Quote" active={editor?.isActive('blockquote')} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>“</FormatButton>
+          <FormatButton label="Code block" active={editor?.isActive('codeBlock')} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}>{'</>'}</FormatButton>
+          <FormatButton label="Divider" onClick={() => editor?.chain().focus().setHorizontalRule().run()}>—</FormatButton>
           <FormatButton label="Insert link" active={editor?.isActive('link')} onClick={() => {
             setLinkUrl(editor?.getAttributes('link').href ?? '')
             setLinkOpen((open) => !open)
           }}><Icon name="link" size={21} /></FormatButton>
+          <FormatButton label="Undo" onClick={() => editor?.chain().focus().undo().run()}>↶</FormatButton>
+          <FormatButton label="Redo" onClick={() => editor?.chain().focus().redo().run()}>↷</FormatButton>
         </div>
         {linkOpen && (
           <form className="link-popover" onSubmit={applyLink}>
