@@ -206,4 +206,25 @@ describe('Dio daily flow', () => {
     expect(screen.queryByRole('dialog', { name: 'New task' })).toBeNull()
   })
 
+  it('adds several tasks from one sheet and celebrates three then all completed', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    await user.click(container.querySelector('.fab') as HTMLElement)
+    const dialog = screen.getByRole('dialog', { name: 'New task' })
+    for (const title of ['Plan', 'Write', 'Review', 'Publish']) {
+      await user.type(within(dialog).getByLabelText('TASK'), title)
+      await user.click(within(dialog).getByRole('button', { name: 'Add task' }))
+      expect(within(dialog).getByLabelText('TASK')).toHaveProperty('value', '')
+      expect(screen.getByText(title)).toBeTruthy()
+      expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy()
+    }
+    expect(JSON.parse(localStorage.getItem('dio.app.v1')!).tasks).toHaveLength(4)
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    for (const title of ['Plan', 'Write', 'Review']) await user.click(screen.getByRole('checkbox', { name: `Complete: ${title}` }))
+    expect(screen.getByText('Three tasks done!')).toBeTruthy()
+    await user.click(screen.getByRole('checkbox', { name: 'Complete: Publish' }))
+    expect(screen.getByText('All clear for the day!')).toBeTruthy()
+    expect(container.querySelector('.completion-celebration i')).toBeTruthy()
+  })
+
 })

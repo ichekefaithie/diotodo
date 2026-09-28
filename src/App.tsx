@@ -35,7 +35,7 @@ function App() {
   const [sheetOffset, setSheetOffset] = useState(0)
   const [sheetClosing, setSheetClosing] = useState(false)
   const sheetDrag = useRef<{ y: number; time: number } | null>(null)
-  const [celebration, setCelebration] = useState(0)
+  const [celebration, setCelebration] = useState<{ id: number; kind: 'three' | 'all' } | null>(null)
   const [animatingTaskId, setAnimatingTaskId] = useState<string | null>(null)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [noteEditor, setNoteEditor] = useState<{ id: string } | null>(null)
@@ -75,6 +75,11 @@ function App() {
   useEffect(() => {
     if (deleteRequest) cancelDeleteRef.current?.focus()
   }, [deleteRequest])
+  useEffect(() => {
+    if (!celebration) return
+    const timer = window.setTimeout(() => setCelebration((current) => current?.id === celebration.id ? null : current), 4000)
+    return () => window.clearTimeout(timer)
+  }, [celebration])
 
   const visitedDays = useMemo(() => new Set(data.visitedDays), [data.visitedDays])
   const streak = computeStreak(visitedDays, today)
@@ -104,7 +109,6 @@ function App() {
     setData((current) => ({ ...current, tasks: [task, ...current.tasks] }))
     setSelectedDate(values.dueDate)
     setFilter('all')
-    setAddingTask(false)
     setAnnouncement('Task added')
   }
 
@@ -125,12 +129,15 @@ function App() {
   }
 
   function toggleTask(task: Task) {
+    const dayTasks = data.tasks.filter((item) => item.dueDate === task.dueDate)
+    const completedBefore = dayTasks.filter((item) => item.done).length
+    const completedAfter = completedBefore + (task.done ? -1 : 1)
     if (!task.done) {
       setAnimatingTaskId(task.id)
       window.setTimeout(() => setAnimatingTaskId((id) => id === task.id ? null : id), 300)
-    }
-    if (!task.done && task.dueDate === today && data.tasks.filter((item) => item.dueDate === today).every((item) => item.done || item.id === task.id)) {
-      setCelebration((current) => current + 1)
+      if (completedAfter === dayTasks.length || (completedBefore < 3 && completedAfter === 3)) {
+        setCelebration({ id: Date.now(), kind: completedAfter === dayTasks.length ? 'all' : 'three' })
+      }
     }
     setData((current) => ({
       ...current,
@@ -232,9 +239,14 @@ function App() {
         </>
       )}
 
-      {celebration > 0 && <div key={celebration} className="completion-celebration" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--piece': index, '--angle': `${index * 137.5}deg`, '--distance': `${85 + (index % 5) * 24}px` } as React.CSSProperties} />)}</div>}
+      {celebration && <div key={celebration.id} className="completion-celebration" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--angle': `${index * 137.5}deg`, '--distance': `${85 + (index % 5) * 24}px` } as React.CSSProperties} />)}</div>}
+      {celebration && <div className="celebration-card" role="status" aria-live="polite">
+        <span className="celebration-sparkle" aria-hidden="true">✦</span>
+        <div><strong>{celebration.kind === 'all' ? 'All clear for the day!' : 'Three tasks done!'}</strong><p>{celebration.kind === 'all' ? 'You finished every task on this list.' : 'You’re making great progress.'}</p></div>
+        <button type="button" aria-label="Dismiss celebration" onClick={() => setCelebration(null)}><Icon name="close" size={18} /></button>
+      </div>}
       {addingTask && (
-        <div className="modal-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddingTask(false) }}>
+        <div className="modal-scrim task-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddingTask(false) }}>
           <section className={`task-dialog${sheetClosing ? ' sheet-closing' : ''}`} style={{ '--sheet-offset': `${sheetOffset}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-labelledby="new-task-title">
             <div className="sheet-grab-area" aria-label="Drag down to close" onPointerDown={(event) => {
               if (event.pointerType === 'mouse') return
@@ -256,7 +268,7 @@ function App() {
               <div className="sheet-handle" aria-hidden="true" />
             </div>
             <div className="dialog-heading">
-              <h2 id="new-task-title">New task</h2>
+              <div><h2 id="new-task-title">New task</h2><p>Add one, then keep going.</p></div>
               <button className="icon-button" type="button" aria-label="Close" onClick={() => setAddingTask(false)}><Icon name="close" size={22} /></button>
             </div>
             <TaskForm today={today} initialDate={selectedDate} defaultPeriod={data.defaultPeriod} onSubmit={createTask} />
@@ -482,6 +494,7 @@ function TaskForm({ task, today, initialDate, defaultPeriod = 'morning', onSubmi
   onDelete?: () => void
 }) {
   const [title, setTitle] = useState(task?.title ?? '')
+  const titleInputRef = useRef<HTMLInputElement>(null)
   const [dueDate, setDueDate] = useState(task?.dueDate ?? initialDate ?? today)
   const [period, setPeriod] = useState<Period>(task?.period ?? defaultPeriod)
   const tomorrow = addDays(today, 1)
@@ -490,13 +503,20 @@ function TaskForm({ task, today, initialDate, defaultPeriod = 'morning', onSubmi
     event.preventDefault()
     if (!title.trim()) return
     onSubmit({ title: title.trim(), dueDate, period })
+    if (!task) {
+      setTitle('')
+      titleInputRef.current?.focus()
+    }
   }
 
   return (
     <form className="task-form" onSubmit={submit}>
       <div className="form-field">
         <label htmlFor={task ? 'edit-task-title' : 'new-task-title-input'}>TASK</label>
-        <input id={task ? 'edit-task-title' : 'new-task-title-input'} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Finish the landing page" maxLength={200} required />
+        <div className="task-title-row">
+          <input ref={titleInputRef} id={task ? 'edit-task-title' : 'new-task-title-input'} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Finish the landing page" maxLength={200} required />
+          {!task && <button type="submit" className="task-submit" aria-label="Add task" title="Add task"><Icon name="arrow-up" size={22} /></button>}
+        </div>
       </div>
       <div className="form-field">
         <span className="field-label">DUE DATE</span>
@@ -515,10 +535,10 @@ function TaskForm({ task, today, initialDate, defaultPeriod = 'morning', onSubmi
           {periods.map((item) => <button type="button" key={item} className={period === item ? 'selected' : ''} aria-pressed={period === item} onClick={() => setPeriod(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}
         </div>
       </div>
-      <div className="form-actions">
-        <button className="primary-button" type="submit">{task ? 'Save changes' : 'Add task'}</button>
-        {task && onDelete && <button className="secondary-button" type="button" onClick={onDelete}>Delete task</button>}
-      </div>
+      {task && <div className="form-actions">
+        <button className="primary-button" type="submit">Save changes</button>
+        {onDelete && <button className="secondary-button" type="button" onClick={onDelete}>Delete task</button>}
+      </div>}
     </form>
   )
 }
