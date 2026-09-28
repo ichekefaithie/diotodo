@@ -35,7 +35,7 @@ export function Icon({ name, size = 24, ...props }: IconProps) {
     case 'close': return <svg {...common}><path d="M6 6l12 12 M18 6L6 18" /></svg>
     case 'search': return <svg {...common}><path d="M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14z M16 16l4 4" /></svg>
     case 'sun': return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2 M12 20v2 M4.93 4.93l1.42 1.42 M17.65 17.65l1.42 1.42 M2 12h2 M20 12h2 M4.93 19.07l1.42-1.42 M17.65 6.35l1.42-1.42" /></svg>
-    case 'moon': return <svg {...common}><path d="M20.2 16.1A8.5 8.5 0 0 1 7.9 3.8A8.5 8.5 0 1 0 20.2 16.1Z" /></svg>
+    case 'moon': return <svg {...common} fill="currentColor" stroke="none"><path d="M20.8 14.7A8.7 8.7 0 0 1 9.3 3.2 8.8 8.8 0 1 0 20.8 14.7Z" /></svg>
     case 'list': return <svg {...common}><path d="M8 7h12 M8 12h12 M8 17h12 M3 7h.01 M3 12h.01 M3 17h.01" /></svg>
     case 'checklist': return <svg {...common}><path d="M3 7l1.5 1.5L7 5 M10 7h11 M3 16l1.5 1.5L7 14 M10 16h11" /></svg>
     case 'link': return <svg {...common}><path d="M10 13a5 5 0 0 0 7.2.4l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1 M14 11a5 5 0 0 0-7.2-.4l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1" /></svg>
@@ -47,9 +47,10 @@ export function Icon({ name, size = 24, ...props }: IconProps) {
 export function DioMark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="dio-mark">
-      <rect x="1" y="1" width="30" height="30" rx="9" fill="var(--green)" />
-      <path d="M10.5 8.5v15h5.2c4.7 0 7.6-3 7.6-7.5s-2.9-7.5-7.6-7.5h-5.2Z" fill="none" stroke="var(--green-ink)" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="23.8" cy="7.7" r="2.25" fill="var(--coral)" />
+      <path d="M3 3h12.2C23.6 3 29 8.4 29 16s-5.4 13-13.8 13H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="var(--logo-fill)" />
+      <ellipse cx="11.2" cy="12.2" rx="2.1" ry="2.6" fill="var(--logo-face)" />
+      <ellipse cx="20.4" cy="12.2" rx="2.1" ry="2.6" fill="var(--logo-face)" />
+      <path d="M9.7 19.1c1.7 2.7 4 4.1 6.3 4.1s4.6-1.4 6.3-4.1" fill="none" stroke="var(--logo-face)" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   )
 }

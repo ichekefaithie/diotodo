@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 
@@ -47,5 +47,20 @@ describe('Dio daily flow', () => {
     await user.type(screen.getByRole('textbox', { name: 'Note title' }), 'Launch ideas')
     await user.click(screen.getByRole('button', { name: /Save note/ }))
     expect(screen.getByRole('button', { name: /Launch ideas.*Created/i })).toBeTruthy()
+  })
+
+  it('uses the selected date and default period when creating a task', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    await user.click(container.querySelector('.sidebar-link:nth-child(3)') as HTMLElement)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Default time of day' }), 'evening')
+    await user.click(container.querySelector('.sidebar-link:nth-child(1)') as HTMLElement)
+    await user.click(container.querySelector('.fab') as HTMLElement)
+    const dialog = screen.getByRole('dialog', { name: 'New task' })
+    expect(within(dialog).getByRole('button', { name: 'Evening' }).getAttribute('aria-pressed')).toBe('true')
+    await user.type(within(dialog).getByLabelText('TASK'), 'Pick up a parcel')
+    fireEvent.change(within(dialog).getByLabelText('Pick due date'), { target: { value: '2030-05-12' } })
+    await user.click(within(dialog).getByRole('button', { name: 'Add task' }))
+    expect(JSON.parse(localStorage.getItem('dio.app.v1')!).tasks[0].dueDate).toBe('2030-05-12')
   })
 })

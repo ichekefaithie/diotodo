@@ -26,4 +26,7 @@ export interface AppData {
   notes: Note[]
   theme: Theme
   weekStartsOn: 0 | 1
+  defaultPeriod: Period
+  compactTasks: boolean
+  hideCompleted: boolean
 }

@@ -1,15 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { DioMark, Icon } from './components/Icons'
+import { NoteEditor } from './components/NoteEditor'
 import { addDays, computeStreak, dateKey, fullDate, monthYear, noteDate, parseDate, weekStart, weekday } from './lib/date'
 import { loadData, plainText, saveData } from './lib/storage'
 import type { AppData, Note, Period, Task, TaskFilter, Theme, View } from './types'
 import './App.css'
 
 const periods: Period[] = ['morning', 'afternoon', 'evening']
-const NoteEditor = lazy(() => import('./components/NoteEditor').then(({ NoteEditor }) => ({ default: NoteEditor })))
 const navItems: { view: View; label: string; icon: 'task' | 'note' | 'settings' }[] = [
   { view: 'todo', label: 'To Do', icon: 'task' },
-  { view: 'notes', label: 'To Do Notes', icon: 'note' },
+  { view: 'notes', label: 'Notes', icon: 'note' },
   { view: 'settings', label: 'Settings', icon: 'settings' },
 ]
 
@@ -140,9 +140,7 @@ function App() {
       <Sidebar view={view} navigate={navigate} />
       <div className="app-main">
         {isEditor ? (
-          <Suspense fallback={<div className="editor-loading">Opening note…</div>}>
-            <NoteEditor key={noteEditor!.id ?? 'new'} note={currentNote} onBack={() => setNoteEditor(null)} onSave={saveNote} onDelete={deleteNote} />
-          </Suspense>
+          <NoteEditor key={noteEditor!.id ?? 'new'} note={currentNote} onBack={() => setNoteEditor(null)} onSave={saveNote} onDelete={deleteNote} />
         ) : isTaskDetail ? (
           <div className="detail-page">
             <button className="text-back" type="button" onClick={() => setEditingTaskId(null)}>
@@ -161,6 +159,8 @@ function App() {
             setFilter={setFilter}
             weekStartsOn={data.weekStartsOn}
             streak={streak}
+            compactTasks={data.compactTasks}
+            hideCompleted={data.hideCompleted}
             theme={data.theme}
             setTheme={setTheme}
             toggleTask={toggleTask}
@@ -170,7 +170,7 @@ function App() {
         ) : view === 'notes' ? (
           <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id })} />
         ) : (
-          <SettingsView data={data} setTheme={setTheme} setWeekStartsOn={(weekStartsOn) => setData((current) => ({ ...current, weekStartsOn }))} streak={streak} />
+          <SettingsView data={data} update={(values) => setData((current) => ({ ...current, ...values }))} setTheme={setTheme} streak={streak} />
         )}
       </div>
 
@@ -193,7 +193,7 @@ function App() {
               <h2 id="new-task-title">New task</h2>
               <button className="icon-button" type="button" aria-label="Close" onClick={() => setAddingTask(false)}><Icon name="close" size={22} /></button>
             </div>
-            <TaskForm today={today} initialDate={selectedDate} onSubmit={createTask} />
+            <TaskForm today={today} initialDate={selectedDate} defaultPeriod={data.defaultPeriod} onSubmit={createTask} />
           </section>
         </div>
       )}
@@ -237,7 +237,7 @@ function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
   )
 }
 
-function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, theme, setTheme, toggleTask, editTask, addTask }: {
+function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, addTask }: {
   tasks: Task[]
   selectedDate: string
   setSelectedDate: (date: string) => void
@@ -246,6 +246,8 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
   setFilter: (filter: TaskFilter) => void
   weekStartsOn: 0 | 1
   streak: number
+  compactTasks: boolean
+  hideCompleted: boolean
   theme: Theme
   setTheme: (theme: Theme) => void
   toggleTask: (task: Task) => void
@@ -256,15 +258,14 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
   const days = Array.from({ length: 7 }, (_, index) => addDays(first, index))
   const visible = tasks
     .filter((task) => filter === 'overdue' ? !task.done && task.dueDate < today
-      : task.dueDate === selectedDate && (filter === 'done' ? task.done : true))
+      : task.dueDate === selectedDate && (filter === 'done' ? task.done : !hideCompleted || !task.done))
   const title = selectedDate === today ? 'Today' : weekday(selectedDate)
 
   return (
-    <main className="todo-page page-content">
+    <main className={`todo-page page-content ${compactTasks ? 'compact-tasks' : ''}`}>
       <header className="page-header">
-        <p className="eyebrow">{fullDate(selectedDate)}</p>
         <div className="title-line">
-          <h1>{title}</h1>
+          <div className="today-heading"><h1>{title}</h1><p className="today-date">{fullDate(selectedDate)}</p></div>
           <div className="header-actions">
             <div className="streak-badge" aria-label={`${streak} day streak`}><span className="streak-star">✦</span><span>{streak} day streak</span></div>
             <ThemeToggle theme={theme} setTheme={setTheme} />
@@ -342,18 +343,18 @@ function TaskCard({ task, today, toggleTask, editTask }: { task: Task; today: st
   )
 }
 
-function TaskForm({ task, today, initialDate, onSubmit, onDelete }: {
+function TaskForm({ task, today, initialDate, defaultPeriod = 'morning', onSubmit, onDelete }: {
   task?: Task
   today: string
   initialDate?: string
+  defaultPeriod?: Period
   onSubmit: (values: Pick<Task, 'title' | 'dueDate' | 'period'>) => void
   onDelete?: () => void
 }) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [dueDate, setDueDate] = useState(task?.dueDate ?? initialDate ?? today)
-  const [period, setPeriod] = useState<Period>(task?.period ?? 'morning')
+  const [period, setPeriod] = useState<Period>(task?.period ?? defaultPeriod)
   const tomorrow = addDays(today, 1)
-  const custom = dueDate !== today && dueDate !== tomorrow
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -372,8 +373,8 @@ function TaskForm({ task, today, initialDate, onSubmit, onDelete }: {
         <div className="choice-row">
           <button type="button" className={dueDate === today ? 'selected' : ''} aria-pressed={dueDate === today} onClick={() => setDueDate(today)}>Today</button>
           <button type="button" className={dueDate === tomorrow ? 'selected' : ''} aria-pressed={dueDate === tomorrow} onClick={() => setDueDate(tomorrow)}>Tomorrow</button>
-          <label className={`date-choice ${custom ? 'selected' : ''}`}>
-            <span>{custom ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(parseDate(dueDate)) : 'Pick date'}</span>
+          <label className="date-choice">
+            <span>Pick date</span>
             <input type="date" aria-label="Pick due date" value={dueDate} onChange={(event) => event.target.value && setDueDate(event.target.value)} />
           </label>
         </div>
@@ -405,7 +406,7 @@ function NotesView({ notes, search, setSearch, openNote }: {
     <main className="notes-page page-content">
       <header className="page-header notes-header">
         <p className="eyebrow">YOUR SPACE</p>
-        <h1>To Do Notes</h1>
+        <h1>Notes</h1>
       </header>
       <label className="search-field">
         <Icon name="search" size={20} />
@@ -430,41 +431,54 @@ function NotesView({ notes, search, setSearch, openNote }: {
   )
 }
 
-function SettingsView({ data, setTheme, setWeekStartsOn, streak }: {
+function SettingsView({ data, setTheme, update, streak }: {
   data: AppData
   setTheme: (theme: Theme) => void
-  setWeekStartsOn: (day: 0 | 1) => void
+  update: (values: Partial<AppData>) => void
   streak: number
 }) {
   return (
     <main className="settings-page page-content">
-      <header className="page-header settings-header"><p className="eyebrow">PREFERENCES</p><h1>Settings</h1><p>A few things to make this space yours.</p></header>
+      <header className="page-header settings-header"><p className="eyebrow">PREFERENCES</p><h1>Settings</h1><p>Make your daily space work for you.</p></header>
       <div className="settings-grid">
         <div className="settings-column">
           <section className="settings-section">
             <h2 className="section-label">APPEARANCE</h2>
             <div className="setting-card">
-              <h3>Theme</h3><p>Choose how your to-do list looks.</p>
+              <h3>Theme</h3><p>Choose the appearance that feels right.</p>
               <div className="theme-segment" role="group" aria-label="Theme">
                 {(['dark', 'light'] as Theme[]).map((theme) => <button key={theme} type="button" className={data.theme === theme ? 'active' : ''} aria-pressed={data.theme === theme} onClick={() => setTheme(theme)}>{theme[0].toUpperCase() + theme.slice(1)}</button>)}
               </div>
             </div>
+            <div className="setting-card setting-row">
+              <div><h3>Compact task cards</h3><p>Fit more tasks on the screen.</p></div>
+              <input type="checkbox" className="setting-switch" aria-label="Compact task cards" checked={data.compactTasks} onChange={(event) => update({ compactTasks: event.target.checked })} />
+            </div>
           </section>
           <section className="settings-section">
-            <h2 className="section-label">STREAK</h2>
-            <div className="setting-card"><h3>Your streak</h3><p>Finish at least one task each day to keep it. Current streak: {streak} {streak === 1 ? 'day' : 'days'}.</p></div>
+            <h2 className="section-label">PROGRESS</h2>
+            <div className="setting-card"><h3>Your streak</h3><p>{streak} {streak === 1 ? 'day' : 'days'} so far. Complete at least one task each day to keep it going.</p></div>
           </section>
         </div>
         <div className="settings-column">
           <section className="settings-section">
             <h2 className="section-label">PLANNING</h2>
             <div className="setting-card">
-              <h3>Week starts on</h3>
-              <select aria-label="Week starts on" value={data.weekStartsOn} onChange={(event) => setWeekStartsOn(Number(event.target.value) as 0 | 1)}>
+              <h3>Week starts on</h3><p>Set the first day in your calendar.</p>
+              <select aria-label="Week starts on" value={data.weekStartsOn} onChange={(event) => update({ weekStartsOn: Number(event.target.value) as 0 | 1 })}>
                 <option value={1}>Monday</option><option value={0}>Sunday</option>
               </select>
             </div>
-            <div className="setting-card"><h3>Task groups</h3><p>Morning · Afternoon · Evening</p></div>
+            <div className="setting-card">
+              <h3>Default time of day</h3><p>Preselect this group when adding a task.</p>
+              <select aria-label="Default time of day" value={data.defaultPeriod} onChange={(event) => update({ defaultPeriod: event.target.value as Period })}>
+                {periods.map((period) => <option key={period} value={period}>{period[0].toUpperCase() + period.slice(1)}</option>)}
+              </select>
+            </div>
+            <div className="setting-card setting-row">
+              <div><h3>Hide completed tasks</h3><p>Keep the All view focused on what is left. Find finished tasks in Done.</p></div>
+              <input type="checkbox" className="setting-switch" aria-label="Hide completed tasks" checked={data.hideCompleted} onChange={(event) => update({ hideCompleted: event.target.checked })} />
+            </div>
           </section>
         </div>
       </div>
