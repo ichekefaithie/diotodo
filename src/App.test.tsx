@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { addDays, dateKey } from './lib/date'
 
 beforeEach(() => {
   localStorage.clear()
@@ -89,5 +90,38 @@ describe('Dio daily flow', () => {
     await user.click(screen.getByRole('button', { name: 'Options for Previous task' }))
     expect(screen.getByRole('button', { name: 'Edit Previous task' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Delete Previous task' })).toBeTruthy()
+    await user.click(screen.getByRole('heading', { name: 'Today' }))
+    expect(screen.queryByRole('button', { name: 'Edit Previous task' })).toBeNull()
+  })
+
+  it('records local visit days without marking a future task date', () => {
+    const today = dateKey(new Date())
+    const future = addDays(today, 2)
+    localStorage.setItem('dio.app.v1', JSON.stringify({ theme: 'dark', weekStartsOn: 1, tasks: [{ id: 'future', title: 'Friday plan', dueDate: future, period: 'morning', done: false, completedAt: null, createdAt: new Date().toISOString() }], notes: [] }))
+    const { container, unmount } = render(<App />)
+    expect(screen.getByLabelText('1 day')).toBeTruthy()
+    expect(container.querySelectorAll('.date-dot.has-visit')).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem('dio.app.v1')!).visitedDays).toContain(today)
+    unmount()
+    render(<App />)
+    expect(JSON.parse(localStorage.getItem('dio.app.v1')!).visitedDays).toEqual([today])
+  })
+
+  it('shows note deletion on long press, dismisses it outside, and opens on tap', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('dio.app.v1', JSON.stringify({ theme: 'dark', weekStartsOn: 1, tasks: [], notes: [{ id: 'note-1', title: 'Journal', content: '<p>Entry</p>', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Notes' })[0])
+    const card = screen.getByRole('button', { name: /Journal.*Created/i })
+    fireEvent.pointerDown(card, { clientX: 50, clientY: 50 })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 510)) })
+    fireEvent.pointerUp(card, { clientX: 50, clientY: 50 })
+    fireEvent.click(card)
+    expect(screen.getByRole('button', { name: 'Delete Journal' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Note title' })).toBeNull()
+    await user.click(screen.getByRole('heading', { name: 'Notes' }))
+    expect(screen.queryByRole('button', { name: 'Delete Journal' })).toBeNull()
+    await user.click(card)
+    expect(screen.getByRole('textbox', { name: 'Note title' })).toBeTruthy()
   })
 })

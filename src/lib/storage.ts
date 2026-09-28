@@ -1,4 +1,5 @@
 import type { AppData, Period } from '../types'
+import { dateKey } from './date'
 
 const STORAGE_KEY = 'dio.app.v1'
 
@@ -11,6 +12,7 @@ function initialData(): AppData {
     hideCompleted: false,
     tasks: [],
     notes: [],
+    visitedDays: [dateKey(new Date())],
   }
 }
 
@@ -22,6 +24,7 @@ const seededNotes = new Map([
 ])
 
 export function loadData(): AppData {
+  const today = dateKey(new Date())
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialData()
@@ -35,6 +38,7 @@ export function loadData(): AppData {
       defaultPeriod: (['morning', 'afternoon', 'evening'] as Period[]).includes(parsed.defaultPeriod as Period) ? parsed.defaultPeriod! : 'morning',
       compactTasks: parsed.compactTasks === true,
       hideCompleted: parsed.hideCompleted === true,
+      visitedDays: Array.from(new Set([...(Array.isArray(parsed.visitedDays) ? parsed.visitedDays.filter((day): day is string => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today) : []), today])),
     }
   } catch {
     return initialData()

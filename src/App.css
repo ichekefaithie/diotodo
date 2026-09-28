@@ -25,7 +25,7 @@
 .day-name { font-size: 11px; font-weight: 600; }
 .day-number { font-size: 17px; font-weight: 600; letter-spacing: -.03em; }
 .date-dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
-.date-dot.has-task { background: var(--coral); }
+.date-dot.has-visit { background: var(--coral); }
 .task-toolbar { border-top: 1px solid var(--line); margin-top: 26px; padding-top: 24px; }
 .filter-tabs, .theme-segment { display: inline-flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
 .filter-tabs button, .theme-segment button { min-width: 67px; padding: 8px 13px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
@@ -74,8 +74,14 @@
 .notes-section { margin-top: 30px; }
 .notes-section > .section-label { margin-bottom: 12px; }
 .notes-grid { display: grid; gap: 11px; }
-.note-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 154px; padding: 17px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; transition: background .16s, border-color .16s; }
+.note-card { position: relative; min-height: 154px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; transition: background .16s, border-color .16s; }
 .note-card:hover { background: var(--raised); border-color: var(--subtle); }
+.note-card-main { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 152px; padding: 17px 52px 17px 18px; border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; touch-action: pan-y; }
+.note-more { position: absolute; top: 12px; right: 10px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.note-more:hover, .note-more[aria-expanded='true'] { background: var(--raised); color: var(--text); }
+.note-actions { position: absolute; z-index: 2; top: 51px; right: 10px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); background: var(--raised); }
+.note-actions button { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 7px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--coral); font-size: 13px; }
+.note-actions button:hover { background: var(--surface); }
 .note-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 1.35; font-weight: 700; }
 .note-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 7px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .note-date { margin-top: auto; padding-top: 16px; color: var(--subtle); font-size: 11px; font-weight: 600; }

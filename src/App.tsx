@@ -13,6 +13,19 @@ const navItems: { view: View; label: string; icon: 'task' | 'note' | 'settings' 
   { view: 'settings', label: 'Settings', icon: 'settings' },
 ]
 
+function useDismissableMenu(open: boolean, close: () => void, element: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!element.current?.contains(event.target as Node)) close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown) }
+  }, [open, close, element])
+}
+
 function App() {
   const [data, setData] = useState<AppData>(loadData)
   const [view, setView] = useState<View>('todo')
@@ -28,8 +41,10 @@ function App() {
   useEffect(() => saveData(data), [data])
   useEffect(() => {
     const refreshDay = () => {
+      if (document.visibilityState !== 'visible') return
       const next = dateKey(new Date())
       if (next === today) return
+      setData((current) => ({ ...current, visitedDays: current.visitedDays.includes(next) ? current.visitedDays : [...current.visitedDays, next] }))
       setSelectedDate((selected) => selected === today ? next : selected)
       setFilter('all')
       setToday(next)
@@ -51,10 +66,8 @@ function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [addingTask])
 
-  const completedDays = useMemo(() => new Set(
-    data.tasks.filter((task) => task.completedAt).map((task) => dateKey(new Date(task.completedAt!))),
-  ), [data.tasks])
-  const streak = computeStreak(completedDays, today)
+  const visitedDays = useMemo(() => new Set(data.visitedDays), [data.visitedDays])
+  const streak = computeStreak(visitedDays, today)
   const editingTask = data.tasks.find((task) => task.id === editingTaskId) ?? null
   const currentNote = noteEditor?.id ? data.notes.find((note) => note.id === noteEditor.id) ?? null : null
 
@@ -162,6 +175,7 @@ function App() {
         ) : view === 'todo' ? (
           <TodoView
             tasks={data.tasks}
+            visitedDays={visitedDays}
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
             today={today}
@@ -179,7 +193,7 @@ function App() {
             addTask={() => setAddingTask(true)}
           />
         ) : view === 'notes' ? (
-          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id: id ?? crypto.randomUUID() })} />
+          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id: id ?? crypto.randomUUID() })} deleteNote={(id) => { if (window.confirm('Delete this note?')) { setData((current) => ({ ...current, notes: current.notes.filter((note) => note.id !== id) })); setAnnouncement('Note deleted') } }} />
         ) : (
           <SettingsView data={data} update={(values) => setData((current) => ({ ...current, ...values }))} setTheme={setTheme} streak={streak} />
         )}
@@ -248,8 +262,9 @@ function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
   )
 }
 
-function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, deleteTask, addTask }: {
+function TodoView({ tasks, visitedDays, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, deleteTask, addTask }: {
   tasks: Task[]
+  visitedDays: Set<string>
   selectedDate: string
   setSelectedDate: (date: string) => void
   today: string
@@ -297,12 +312,12 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
         <div className="week-strip" role="group" aria-label="Select a date">
           {days.map((day) => {
             const date = parseDate(day)
-            const hasTask = tasks.some((task) => task.dueDate === day)
+            const hasVisit = visitedDays.has(day) && day <= today
             return (
               <button type="button" key={day} className={`date-cell ${day === selectedDate ? 'selected' : ''}`} aria-label={fullDate(day)} aria-pressed={day === selectedDate} onClick={() => { setSelectedDate(day); setFilter('all') }}>
                 <span className="day-name">{new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(date)}</span>
                 <span className="day-number">{String(date.getDate()).padStart(2, '0')}</span>
-                <span className={`date-dot ${hasTask ? 'has-task' : ''}`} />
+                <span className={`date-dot ${hasVisit ? 'has-visit' : ''}`} />
               </button>
             )
           })}
@@ -345,13 +360,15 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
 function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Task; today: string; toggleTask: () => void; editTask: () => void; deleteTask: () => void }) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const pointer = useRef<{ x: number; y: number; timer: number | null } | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  useDismissableMenu(actionsOpen, () => setActionsOpen(false), cardRef)
 
   function clearPress() {
     if (pointer.current?.timer) window.clearTimeout(pointer.current.timer)
   }
 
   return (
-    <div className={`task-card ${task.done ? 'completed' : ''} ${actionsOpen ? 'actions-open' : ''}`}
+    <div ref={cardRef} className={`task-card ${task.done ? 'completed' : ''} ${actionsOpen ? 'actions-open' : ''}`}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest('button')) return
         clearPress()
@@ -436,11 +453,12 @@ function TaskForm({ task, today, initialDate, defaultPeriod = 'morning', onSubmi
   )
 }
 
-function NotesView({ notes, search, setSearch, openNote }: {
+function NotesView({ notes, search, setSearch, openNote, deleteNote }: {
   notes: Note[]
   search: string
   setSearch: (search: string) => void
   openNote: (id: string | null) => void
+  deleteNote: (id: string) => void
 }) {
   const visible = notes
     .filter((note) => `${note.title} ${plainText(note.content)}`.toLowerCase().includes(search.toLowerCase()))
@@ -460,17 +478,46 @@ function NotesView({ notes, search, setSearch, openNote }: {
         <h2 className="section-label">ALL NOTES</h2>
         {visible.length ? (
           <div className="notes-grid">
-            {visible.map((note) => (
-              <button type="button" className="note-card" key={note.id} onClick={() => openNote(note.id)}>
-                <strong>{note.title}</strong>
-                <span className="note-preview">{plainText(note.content) || 'Empty note'}</span>
-                <span className="note-date">Created {noteDate(note.createdAt)}</span>
-              </button>
-            ))}
+            {visible.map((note) => <NoteCard key={note.id} note={note} openNote={() => openNote(note.id)} deleteNote={() => deleteNote(note.id)} />)}
           </div>
         ) : <button type="button" className={`notes-empty ${!search ? 'empty-action' : ''}`} disabled={Boolean(search)} onClick={!search ? () => openNote(null) : undefined}><p>{search ? 'No notes match your search.' : 'No notes yet.'}</p><span>{search ? 'Try a different phrase.' : 'Tap to start writing.'}</span></button>}
       </section>
     </main>
+  )
+}
+
+function NoteCard({ note, openNote, deleteNote }: { note: Note; openNote: () => void; deleteNote: () => void }) {
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const press = useRef<{ x: number; y: number; timer: number } | null>(null)
+  const suppressClick = useRef(false)
+  useDismissableMenu(actionsOpen, () => setActionsOpen(false), cardRef)
+
+  function clearPress() {
+    if (press.current) window.clearTimeout(press.current.timer)
+  }
+
+  return (
+    <div ref={cardRef} className={`note-card ${actionsOpen ? 'actions-open' : ''}`}>
+      <button type="button" className="note-card-main"
+        onPointerDown={(event) => {
+          suppressClick.current = false
+          press.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => { suppressClick.current = true; setActionsOpen(true) }, 500) }
+        }}
+        onPointerMove={(event) => { if (press.current && (Math.abs(event.clientX - press.current.x) > 10 || Math.abs(event.clientY - press.current.y) > 10)) clearPress() }}
+        onPointerUp={() => { clearPress(); press.current = null }}
+        onPointerCancel={() => { clearPress(); press.current = null }}
+        onContextMenu={(event) => { event.preventDefault(); clearPress(); suppressClick.current = true; setActionsOpen(true) }}
+        onClick={() => { if (suppressClick.current) { suppressClick.current = false; return } openNote() }}>
+        <strong>{note.title}</strong>
+        <span className="note-preview">{plainText(note.content) || 'Empty note'}</span>
+        <span className="note-date">Created {noteDate(note.createdAt)}</span>
+      </button>
+      <button type="button" className="note-more" aria-label={`Options for ${note.title}`} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><Icon name="more" size={20} /></button>
+      {actionsOpen && <div className="note-actions" role="group" aria-label={`Actions for ${note.title}`}>
+        <button type="button" aria-label={`Delete ${note.title}`} onClick={() => { setActionsOpen(false); deleteNote() }}><Icon name="trash" size={18} /> Delete</button>
+      </div>}
+    </div>
   )
 }
 
@@ -500,7 +547,7 @@ function SettingsView({ data, setTheme, update, streak }: {
           </section>
           <section className="settings-section">
             <h2 className="section-label">PROGRESS</h2>
-            <div className="setting-card"><h3>Your streak</h3><p>{streak} {streak === 1 ? 'day' : 'days'} so far. Complete at least one task each day to keep it going.</p></div>
+            <div className="setting-card"><h3>Your streak</h3><p>{streak} {streak === 1 ? 'day' : 'days'} so far. Open Dio each day to keep it going.</p></div>
           </section>
         </div>
         <div className="settings-column">

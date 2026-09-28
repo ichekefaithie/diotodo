@@ -29,4 +29,5 @@ export interface AppData {
   defaultPeriod: Period
   compactTasks: boolean
   hideCompleted: boolean
+  visitedDays: string[]
 }
