@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DioMark, Icon } from './components/Icons'
 import { NoteEditor } from './components/NoteEditor'
 import { addDays, computeStreak, dateKey, fullDate, monthYear, noteDate, parseDate, weekStart, weekday } from './lib/date'
@@ -20,16 +20,24 @@ function App() {
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [addingTask, setAddingTask] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
-  const [noteEditor, setNoteEditor] = useState<{ id: string | null } | null>(null)
+  const [noteEditor, setNoteEditor] = useState<{ id: string } | null>(null)
   const [search, setSearch] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [today, setToday] = useState(() => dateKey(new Date()))
 
   useEffect(() => saveData(data), [data])
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(dateKey(new Date())), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
+    const refreshDay = () => {
+      const next = dateKey(new Date())
+      if (next === today) return
+      setSelectedDate((selected) => selected === today ? next : selected)
+      setFilter('all')
+      setToday(next)
+    }
+    const timer = window.setInterval(refreshDay, 10_000)
+    document.addEventListener('visibilitychange', refreshDay)
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshDay) }
+  }, [today])
   useEffect(() => {
     document.documentElement.dataset.theme = data.theme
     document.documentElement.style.colorScheme = data.theme
@@ -106,18 +114,20 @@ function App() {
     setAnnouncement(task.done ? 'Task marked to do' : 'Task completed')
   }
 
-  function saveNote(title: string, content: string) {
+  function autoSaveNote(id: string, title: string, content: string) {
+    if (!title.trim() && !plainText(content)) return
     const now = new Date().toISOString()
-    if (noteEditor?.id) {
-      const id = noteEditor.id
-      setData((current) => ({
-        ...current,
-        notes: current.notes.map((note) => note.id === id ? { ...note, title, content, updatedAt: now } : note),
-      }))
-    } else {
-      const note: Note = { id: crypto.randomUUID(), title, content, createdAt: now, updatedAt: now }
-      setData((current) => ({ ...current, notes: [note, ...current.notes] }))
-    }
+    setData((current) => {
+      const existing = current.notes.find((note) => note.id === id)
+      const note: Note = { id, title: title.trim() || 'Untitled note', content, createdAt: existing?.createdAt ?? now, updatedAt: now }
+      const next = { ...current, notes: existing ? current.notes.map((item) => item.id === id ? note : item) : [note, ...current.notes] }
+      saveData(next)
+      return next
+    })
+  }
+
+  function saveNote(title: string, content: string) {
+    if (noteEditor) autoSaveNote(noteEditor.id, title, content)
     setNoteEditor(null)
     setView('notes')
     setAnnouncement('Note saved')
@@ -140,7 +150,7 @@ function App() {
       <Sidebar view={view} navigate={navigate} />
       <div className="app-main">
         {isEditor ? (
-          <NoteEditor key={noteEditor!.id ?? 'new'} note={currentNote} onBack={() => setNoteEditor(null)} onSave={saveNote} onDelete={deleteNote} />
+          <NoteEditor key={noteEditor!.id} note={currentNote} onBack={() => setNoteEditor(null)} onAutoSave={(title, content) => autoSaveNote(noteEditor!.id, title, content)} onSave={saveNote} onDelete={deleteNote} />
         ) : isTaskDetail ? (
           <div className="detail-page">
             <button className="text-back" type="button" onClick={() => setEditingTaskId(null)}>
@@ -165,10 +175,11 @@ function App() {
             setTheme={setTheme}
             toggleTask={toggleTask}
             editTask={setEditingTaskId}
+            deleteTask={(id) => { if (window.confirm('Delete this task?')) { setData((current) => ({ ...current, tasks: current.tasks.filter((task) => task.id !== id) })); setAnnouncement('Task deleted') } }}
             addTask={() => setAddingTask(true)}
           />
         ) : view === 'notes' ? (
-          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id })} />
+          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id: id ?? crypto.randomUUID() })} />
         ) : (
           <SettingsView data={data} update={(values) => setData((current) => ({ ...current, ...values }))} setTheme={setTheme} streak={streak} />
         )}
@@ -177,7 +188,7 @@ function App() {
       {!isEditor && !isTaskDetail && (
         <>
           {view !== 'settings' && (
-            <button className="fab" type="button" aria-label={view === 'todo' ? 'Add task' : 'Add note'} onClick={() => view === 'todo' ? setAddingTask(true) : setNoteEditor({ id: null })}>
+            <button className="fab" type="button" aria-label={view === 'todo' ? 'Add task' : 'Add note'} onClick={() => view === 'todo' ? setAddingTask(true) : setNoteEditor({ id: crypto.randomUUID() })}>
               <Icon name="plus" size={24} />
             </button>
           )}
@@ -237,7 +248,7 @@ function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (theme: Them
   )
 }
 
-function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, addTask }: {
+function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilter, weekStartsOn, streak, compactTasks, hideCompleted, theme, setTheme, toggleTask, editTask, deleteTask, addTask }: {
   tasks: Task[]
   selectedDate: string
   setSelectedDate: (date: string) => void
@@ -252,6 +263,7 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
   setTheme: (theme: Theme) => void
   toggleTask: (task: Task) => void
   editTask: (id: string) => void
+  deleteTask: (id: string) => void
   addTask: () => void
 }) {
   const first = weekStart(selectedDate, weekStartsOn)
@@ -265,12 +277,13 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
     <main className={`todo-page page-content ${compactTasks ? 'compact-tasks' : ''}`}>
       <header className="page-header">
         <div className="title-line">
-          <div className="today-heading"><h1>{title}</h1><p className="today-date">{fullDate(selectedDate)}</p></div>
+          <h1>{title}</h1>
           <div className="header-actions">
-            <div className="streak-badge" aria-label={`${streak} day streak`}><span className="streak-star">✦</span><span>{streak} day streak</span></div>
+            <div className="streak-badge" aria-label={`${streak} ${streak === 1 ? 'day' : 'days'}`}><span className="streak-star">✦</span><span>{streak} {streak === 1 ? 'day' : 'days'}</span></div>
             <ThemeToggle theme={theme} setTheme={setTheme} />
           </div>
         </div>
+        <p className="today-date">{fullDate(selectedDate)}</p>
       </header>
 
       <div className="calendar">
@@ -312,33 +325,63 @@ function TodoView({ tasks, selectedDate, setSelectedDate, today, filter, setFilt
             return (
               <section className="task-group" key={period} aria-label={period}>
                 <h2 className="section-label">{period}</h2>
-                <div className="task-list">{items.map((task) => <TaskCard key={task.id} task={task} today={today} toggleTask={() => toggleTask(task)} editTask={() => editTask(task.id)} />)}</div>
+                <div className="task-list">{items.map((task) => <TaskCard key={task.id} task={task} today={today} toggleTask={() => toggleTask(task)} editTask={() => editTask(task.id)} deleteTask={() => deleteTask(task.id)} />)}</div>
               </section>
             )
           })}
         </div>
       ) : (
-        <div className="empty-state">
+        <button type="button" className={`empty-state ${filter === 'all' ? 'empty-action' : ''}`} onClick={filter === 'all' ? addTask : undefined} disabled={filter !== 'all'}>
           <div className="empty-icon"><Icon name="task" size={24} /></div>
           <h2>{filter === 'overdue' ? 'Nothing overdue' : filter === 'done' ? 'Nothing completed yet' : 'No tasks for this day'}</h2>
-          <p>{filter === 'all' ? 'Tap + to add a task.' : filter === 'done' ? 'Completed tasks will appear here.' : 'You’re all caught up.'}</p>
-        </div>
+          <p>{filter === 'all' ? 'Tap to add a task.' : filter === 'done' ? 'Completed tasks will appear here.' : 'You’re all caught up.'}</p>
+        </button>
       )}
       <button type="button" className="inline-add" onClick={addTask}><Icon name="plus" size={20} /> Add task</button>
     </main>
   )
 }
 
-function TaskCard({ task, today, toggleTask, editTask }: { task: Task; today: string; toggleTask: () => void; editTask: () => void }) {
+function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Task; today: string; toggleTask: () => void; editTask: () => void; deleteTask: () => void }) {
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const pointer = useRef<{ x: number; y: number; timer: number | null } | null>(null)
+
+  function clearPress() {
+    if (pointer.current?.timer) window.clearTimeout(pointer.current.timer)
+  }
+
   return (
-    <div className={`task-card ${task.done ? 'completed' : ''}`}>
+    <div className={`task-card ${task.done ? 'completed' : ''} ${actionsOpen ? 'actions-open' : ''}`}
+      onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest('button')) return
+        clearPress()
+        pointer.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => setActionsOpen(true), 500) }
+      }}
+      onPointerMove={(event) => {
+        if (pointer.current && (Math.abs(event.clientX - pointer.current.x) > 10 || Math.abs(event.clientY - pointer.current.y) > 10)) clearPress()
+      }}
+      onPointerUp={(event) => {
+        if (!pointer.current) return
+        clearPress()
+        const dx = event.clientX - pointer.current.x
+        if (dx < -45) setActionsOpen(true)
+        if (dx > 45) setActionsOpen(false)
+        pointer.current = null
+      }}
+      onPointerCancel={() => { clearPress(); pointer.current = null }}
+      onKeyDown={(event) => { if (event.key === 'Escape') setActionsOpen(false) }}>
       <button type="button" className="task-check" role="checkbox" aria-checked={task.done} aria-label={`${task.done ? 'Mark incomplete' : 'Complete'}: ${task.title}`} onClick={toggleTask}>
         {task.done && <Icon name="check" size={18} />}
       </button>
-      <button type="button" className="task-open" onClick={editTask}>
+      <div className="task-open">
         <span className="task-title">{task.title}</span>
         {task.dueDate < today && !task.done && <span className="task-due">Due {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(parseDate(task.dueDate))}</span>}
-      </button>
+      </div>
+      <button type="button" className="task-more" aria-label={`Options for ${task.title}`} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><Icon name="more" size={20} /></button>
+      {actionsOpen && <div className="task-actions" role="group" aria-label={`Actions for ${task.title}`}>
+        <button type="button" aria-label={`Edit ${task.title}`} onClick={editTask}><Icon name="edit" size={19} /><span>Edit</span></button>
+        <button type="button" className="delete-action" aria-label={`Delete ${task.title}`} onClick={deleteTask}><Icon name="trash" size={19} /><span>Delete</span></button>
+      </div>}
     </div>
   )
 }
@@ -425,7 +468,7 @@ function NotesView({ notes, search, setSearch, openNote }: {
               </button>
             ))}
           </div>
-        ) : <div className="notes-empty"><p>{search ? 'No notes match your search.' : 'No notes yet.'}</p><span>{search ? 'Try a different phrase.' : 'Tap + to start writing.'}</span></div>}
+        ) : <button type="button" className={`notes-empty ${!search ? 'empty-action' : ''}`} disabled={Boolean(search)} onClick={!search ? () => openNote(null) : undefined}><p>{search ? 'No notes match your search.' : 'No notes yet.'}</p><span>{search ? 'Try a different phrase.' : 'Tap to start writing.'}</span></button>}
       </section>
     </main>
   )

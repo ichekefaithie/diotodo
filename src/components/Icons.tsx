@@ -3,7 +3,7 @@ import type { SVGProps } from 'react'
 export type IconName =
   | 'task' | 'note' | 'settings' | 'plus' | 'check' | 'chevron'
   | 'back' | 'close' | 'search' | 'sun' | 'moon' | 'list'
-  | 'checklist' | 'link' | 'trash' | 'more'
+  | 'checklist' | 'link' | 'trash' | 'more' | 'edit'
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName
@@ -40,6 +40,7 @@ export function Icon({ name, size = 24, ...props }: IconProps) {
     case 'checklist': return <svg {...common}><path d="M3 7l1.5 1.5L7 5 M10 7h11 M3 16l1.5 1.5L7 14 M10 16h11" /></svg>
     case 'link': return <svg {...common}><path d="M10 13a5 5 0 0 0 7.2.4l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1 M14 11a5 5 0 0 0-7.2-.4l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1" /></svg>
     case 'trash': return <svg {...common}><path d="M4 7h16 M9 7V4h6v3 M7 7l1 13h8l1-13 M10 11v6 M14 11v6" /></svg>
+    case 'edit': return <svg {...common}><path d="M4 20h4l11-11a2 2 0 0 0-4-4L4 16v4Z M13.5 6.5l4 4" /></svg>
     case 'more': return <svg {...common}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>
   }
 }

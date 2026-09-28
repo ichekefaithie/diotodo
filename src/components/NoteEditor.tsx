@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -9,12 +9,14 @@ import type { Note } from '../types'
 interface NoteEditorProps {
   note: Note | null
   onBack: () => void
+  onAutoSave: (title: string, content: string) => void
   onSave: (title: string, content: string) => void
   onDelete: () => void
 }
 
-export function NoteEditor({ note, onBack, onSave, onDelete }: NoteEditorProps) {
+export function NoteEditor({ note, onBack, onAutoSave, onSave, onDelete }: NoteEditorProps) {
   const [title, setTitle] = useState(note?.title ?? '')
+  const titleRef = useRef(note?.title ?? '')
   const [created] = useState(() => note?.createdAt ?? new Date().toISOString())
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkUrl, setLinkUrl] = useState('')
@@ -32,7 +34,7 @@ export function NoteEditor({ note, onBack, onSave, onDelete }: NoteEditorProps) 
       },
     },
     onSelectionUpdate: () => forceUpdate((value) => value + 1),
-    onTransaction: () => forceUpdate((value) => value + 1),
+    onUpdate: ({ editor }) => onAutoSave(titleRef.current, editor.getHTML()),
   })
 
   function applyLink(event: React.FormEvent<HTMLFormElement>) {
@@ -70,7 +72,7 @@ export function NoteEditor({ note, onBack, onSave, onDelete }: NoteEditorProps) 
           aria-label="Note title"
           placeholder="Untitled note"
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => { titleRef.current = event.target.value; setTitle(event.target.value); onAutoSave(event.target.value, editor?.getHTML() ?? '<p></p>') }}
           maxLength={160}
         />
         <p className="note-created">CREATED {noteDate(created).toUpperCase()}</p>
