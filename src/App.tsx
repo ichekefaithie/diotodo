@@ -36,6 +36,8 @@ function App() {
   const [noteEditor, setNoteEditor] = useState<{ id: string } | null>(null)
   const [search, setSearch] = useState('')
   const [announcement, setAnnouncement] = useState('')
+  const [deleteRequest, setDeleteRequest] = useState<{ kind: 'task' | 'note'; id: string; title: string } | null>(null)
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null)
   const [today, setToday] = useState(() => dateKey(new Date()))
 
   useEffect(() => saveData(data), [data])
@@ -65,6 +67,9 @@ function App() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [addingTask])
+  useEffect(() => {
+    if (deleteRequest) cancelDeleteRef.current?.focus()
+  }, [deleteRequest])
 
   const visitedDays = useMemo(() => new Set(data.visitedDays), [data.visitedDays])
   const streak = computeStreak(visitedDays, today)
@@ -111,10 +116,7 @@ function App() {
   }
 
   function deleteTask() {
-    if (!editingTaskId || !window.confirm('Delete this task?')) return
-    setData((current) => ({ ...current, tasks: current.tasks.filter((task) => task.id !== editingTaskId) }))
-    setEditingTaskId(null)
-    setAnnouncement('Task deleted')
+    if (editingTask) setDeleteRequest({ kind: 'task', id: editingTask.id, title: editingTask.title })
   }
 
   function toggleTask(task: Task) {
@@ -147,12 +149,19 @@ function App() {
   }
 
   function deleteNote() {
-    const id = noteEditor?.id
-    if (!id || !window.confirm('Delete this note?')) return
-    setData((current) => ({ ...current, notes: current.notes.filter((note) => note.id !== id) }))
-    setNoteEditor(null)
-    setView('notes')
-    setAnnouncement('Note deleted')
+    if (currentNote) setDeleteRequest({ kind: 'note', id: currentNote.id, title: currentNote.title })
+  }
+
+  function confirmDelete() {
+    if (!deleteRequest) return
+    const { kind, id } = deleteRequest
+    setData((current) => kind === 'task'
+      ? { ...current, tasks: current.tasks.filter((task) => task.id !== id) }
+      : { ...current, notes: current.notes.filter((note) => note.id !== id) })
+    if (kind === 'task' && editingTaskId === id) setEditingTaskId(null)
+    if (kind === 'note' && noteEditor?.id === id) { setNoteEditor(null); setView('notes') }
+    setDeleteRequest(null)
+    setAnnouncement(kind === 'task' ? 'Task deleted' : 'Note deleted')
   }
 
   const isEditor = Boolean(noteEditor)
@@ -189,11 +198,11 @@ function App() {
             setTheme={setTheme}
             toggleTask={toggleTask}
             editTask={setEditingTaskId}
-            deleteTask={(id) => { if (window.confirm('Delete this task?')) { setData((current) => ({ ...current, tasks: current.tasks.filter((task) => task.id !== id) })); setAnnouncement('Task deleted') } }}
+            deleteTask={(id) => { const task = data.tasks.find((item) => item.id === id); if (task) setDeleteRequest({ kind: 'task', id, title: task.title }) }}
             addTask={() => setAddingTask(true)}
           />
         ) : view === 'notes' ? (
-          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id: id ?? crypto.randomUUID() })} deleteNote={(id) => { if (window.confirm('Delete this note?')) { setData((current) => ({ ...current, notes: current.notes.filter((note) => note.id !== id) })); setAnnouncement('Note deleted') } }} />
+          <NotesView notes={data.notes} search={search} setSearch={setSearch} openNote={(id) => setNoteEditor({ id: id ?? crypto.randomUUID() })} deleteNote={(id) => { const note = data.notes.find((item) => item.id === id); if (note) setDeleteRequest({ kind: 'note', id, title: note.title }) }} />
         ) : (
           <SettingsView data={data} update={(values) => setData((current) => ({ ...current, ...values }))} setTheme={setTheme} streak={streak} />
         )}
@@ -222,6 +231,24 @@ function App() {
           </section>
         </div>
       )}
+      {deleteRequest && <div className="modal-scrim confirm-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteRequest(null) }}>
+        <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description" onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); setDeleteRequest(null) }
+          if (event.key === 'Tab') {
+            const buttons = event.currentTarget.querySelectorAll('button')
+            if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons[buttons.length - 1]?.focus() }
+            if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) { event.preventDefault(); buttons[0]?.focus() }
+          }
+        }}>
+          <div className="confirm-icon"><Icon name="trash" size={22} /></div>
+          <h2 id="confirm-title">Delete {deleteRequest.kind}?</h2>
+          <p id="confirm-description">“{deleteRequest.title}” will be removed from this browser.</p>
+          <div className="confirm-actions">
+            <button ref={cancelDeleteRef} type="button" className="secondary-button" onClick={() => setDeleteRequest(null)}>Cancel</button>
+            <button type="button" className="danger-button" onClick={confirmDelete}>Delete {deleteRequest.kind}</button>
+          </div>
+        </section>
+      </div>}
       <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
     </div>
   )
@@ -397,7 +424,7 @@ function TaskCard({ task, today, toggleTask, editTask, deleteTask }: { task: Tas
       <button type="button" className="task-more" aria-label={`Options for ${task.title}`} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}><Icon name="more" size={20} /></button>
       {actionsOpen && <div className="task-actions" role="group" aria-label={`Actions for ${task.title}`}>
         <button type="button" aria-label={`Edit ${task.title}`} onClick={editTask}><Icon name="edit" size={19} /><span>Edit</span></button>
-        <button type="button" className="delete-action" aria-label={`Delete ${task.title}`} onClick={deleteTask}><Icon name="trash" size={19} /><span>Delete</span></button>
+        <button type="button" className="delete-action" aria-label={`Delete ${task.title}`} onClick={() => { setActionsOpen(false); deleteTask() }}><Icon name="trash" size={19} /><span>Delete</span></button>
       </div>}
     </div>
   )
@@ -521,6 +548,44 @@ function NoteCard({ note, openNote, deleteNote }: { note: Note; openNote: () => 
   )
 }
 
+function SettingsSelect<T extends string>({ label, value, options, onChange }: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
+  useDismissableMenu(open, () => setOpen(false), rootRef)
+
+  function focusOption(index: number) {
+    optionRefs.current[(index + options.length) % options.length]?.focus()
+  }
+
+  return <div className="setting-menu" ref={rootRef}>
+    <button ref={triggerRef} type="button" className="setting-select" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        setOpen(true)
+        window.requestAnimationFrame(() => focusOption(options.findIndex((option) => option.value === value)))
+      }
+    }}>
+      <span>{options.find((option) => option.value === value)?.label}</span><Icon name="chevron" size={17} />
+    </button>
+    {open && <div className="setting-options" role="listbox" aria-label={label}>
+      {options.map((option, index) => <button key={option.value} ref={(element) => { optionRefs.current[index] = element }} type="button" role="option" aria-selected={option.value === value} onClick={() => { onChange(option.value); setOpen(false); triggerRef.current?.focus() }} onKeyDown={(event) => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); focusOption(index + 1) }
+        if (event.key === 'ArrowUp') { event.preventDefault(); focusOption(index - 1) }
+        if (event.key === 'Home') { event.preventDefault(); focusOption(0) }
+        if (event.key === 'End') { event.preventDefault(); focusOption(options.length - 1) }
+        if (event.key === 'Escape') { event.preventDefault(); setOpen(false); triggerRef.current?.focus() }
+      }}><span>{option.label}</span>{option.value === value && <Icon name="check" size={17} />}</button>)}
+    </div>}
+  </div>
+}
+
 function SettingsView({ data, setTheme, update, streak }: {
   data: AppData
   setTheme: (theme: Theme) => void
@@ -555,15 +620,11 @@ function SettingsView({ data, setTheme, update, streak }: {
             <h2 className="section-label">PLANNING</h2>
             <div className="setting-card">
               <h3>Week starts on</h3><p>Set the first day in your calendar.</p>
-              <select aria-label="Week starts on" value={data.weekStartsOn} onChange={(event) => update({ weekStartsOn: Number(event.target.value) as 0 | 1 })}>
-                <option value={1}>Monday</option><option value={0}>Sunday</option>
-              </select>
+              <SettingsSelect label="Week starts on" value={String(data.weekStartsOn)} options={[{ value: '1', label: 'Monday' }, { value: '0', label: 'Sunday' }]} onChange={(value) => update({ weekStartsOn: Number(value) as 0 | 1 })} />
             </div>
             <div className="setting-card">
               <h3>Default time of day</h3><p>Preselect this group when adding a task.</p>
-              <select aria-label="Default time of day" value={data.defaultPeriod} onChange={(event) => update({ defaultPeriod: event.target.value as Period })}>
-                {periods.map((period) => <option key={period} value={period}>{period[0].toUpperCase() + period.slice(1)}</option>)}
-              </select>
+              <SettingsSelect label="Default time of day" value={data.defaultPeriod} options={periods.map((period) => ({ value: period, label: period[0].toUpperCase() + period.slice(1) }))} onChange={(value) => update({ defaultPeriod: value })} />
             </div>
             <div className="setting-card setting-row">
               <div><h3>Hide completed tasks</h3><p>Keep the All view focused on what is left. Find finished tasks in Done.</p></div>
