@@ -115,10 +115,10 @@ function App() {
   }
 
   function autoSaveNote(id: string, title: string, content: string) {
-    if (!title.trim() && !plainText(content)) return
     const now = new Date().toISOString()
     setData((current) => {
       const existing = current.notes.find((note) => note.id === id)
+      if (!existing && !title.trim() && !plainText(content)) return current
       const note: Note = { id, title: title.trim() || 'Untitled note', content, createdAt: existing?.createdAt ?? now, updatedAt: now }
       const next = { ...current, notes: existing ? current.notes.map((item) => item.id === id ? note : item) : [note, ...current.notes] }
       saveData(next)
