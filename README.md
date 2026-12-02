@@ -1,34 +1,57 @@
 # Dio
 
-A responsive daily task and note app based on the [Dio Figma flows](https://www.figma.com/design/H5Mqjm7IsqkMxHGkBBxCMG). Built with React, TypeScript, Vite, DM Sans, and TipTap.
+A lightweight, browser-local daily planner and rich-text notebook. Dio brings tasks and notes together in a responsive interface without requiring an account or backend.
 
-## Run locally
+**[Try the live demo](https://diotodo.vercel.app)** · [Report a bug or suggest an improvement](https://github.com/ichekefaithie/diotodo/issues) · [Contributing](CONTRIBUTING.md)
+
+## Features
+
+- Daily task planning with a date strip, morning/afternoon/evening groups, and All, Done and Overdue filters.
+- Quick-add task sheet, task editing and deletion, completion feedback and visit streaks.
+- Searchable notes with autosave, rich text formatting, headings, lists, checklists and links.
+- Light and dark themes, configurable week start and task display preferences.
+- Mobile bottom navigation and desktop sidebar.
+
+## Getting started
+
+Use a current Node.js LTS release (Node 24 recommended) and npm.
 
 ```bash
-npm install
+git clone https://github.com/ichekefaithie/diotodo.git
+cd diotodo
+npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. For a production build, run `npm run build` and serve `dist/` as a static site.
-
-## Checks
+Open the URL printed by Vite. No environment variables or external services are required.
 
 ```bash
 npm run test
 npm run lint
 npm run build
+npm run preview
 ```
 
-## Current behavior
+Deploy the generated `dist/` directory to a static host.
 
-- Today, date strip, task groups, All/Done/Overdue filters, completion streak, and task add/edit/delete.
-- A quick task sheet with due date and morning/afternoon/evening choices.
-- Full page notes with title, creation date, search, editing, deletion, and rich text tools for headings, bold, italic, underline, lists, checklists, and links.
-- Dark and light themes, with the sun/moon control beside the streak and the same preference in Settings.
-- Mobile bottom navigation and a desktop sidebar with the Dio mark.
+## Implementation
 
-Data is stored in this browser's `localStorage` under `dio.app.v1`. The first visit includes sample tasks and notes to show the designed states. There is no account or cross-device sync yet. Clearing site data removes local entries.
+| Area | Location |
+| --- | --- |
+| Application and interaction flows | `src/App.tsx` |
+| Rich-text editing | `src/components/NoteEditor.tsx` |
+| Browser persistence | `src/lib/storage.ts` |
+| Date utilities | `src/lib/date.ts` |
+| Interaction tests | `src/App.test.tsx` |
 
-## Repository handoff
+Built with React, TypeScript, Vite, TipTap, DM Sans, Vitest and Testing Library. The UI is based on the [Dio Figma flows](https://www.figma.com/design/H5Mqjm7IsqkMxHGkBBxCMG).
 
-The code is ready for the private GitHub repository URL when provided. There are no required environment variables for this version.
+## Data and limitations
+
+Tasks and notes are saved in browser localStorage under `dio.app.v1`. New users start with an empty planner. There is no account, cloud backup or cross-device sync. Clearing site data removes local entries. Avoid storing sensitive material in a shared browser.
+
+## Contributing and licensing
+
+Bug fixes, accessibility improvements, test coverage and clearer documentation are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Original software is released under the [MIT License](LICENSE). Third-party libraries, fonts and assets retain their respective licenses; this grant does not extend to third-party materials or trademarks.
